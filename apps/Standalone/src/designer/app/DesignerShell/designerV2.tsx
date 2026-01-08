@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
 import { loadSubscriptionIds, loadToken } from '../../../environments/environment';
 import { SettingsBox } from '../../components/settings_box';
-import { useHostingPlan, useIsLocal, useQueryCachePersist, useResourcePath } from '../../state/workflowLoadingSelectors';
+import { useHostingPlan, useIsLocal, useQueryCachePersist, useResourcePath, useEnvironment } from '../../state/workflowLoadingSelectors';
 import LogicAppsDesignerStandard from '../AzureLogicAppsDesigner/laDesignerV2';
 import LogicAppsDesignerConsumption from '../AzureLogicAppsDesigner/laDesignerConsumptionV2';
 import { LocalDesigner } from '../LocalDesigner/localDesignerV2';
+import { LocalRuntimeDesigner } from '../LocalRuntimeDesigner/localRuntimeDesigner';
 import { ReactQueryProvider } from '@microsoft/logic-apps-designer-v2';
 import { useQuery } from '@tanstack/react-query';
 
@@ -18,21 +19,33 @@ export const DesignerWrapper = () => {
   const isLocal = useIsLocal();
   const hostingPlan = useHostingPlan();
   const queryCachePersist = useQueryCachePersist();
+  const currentEnvironment = useEnvironment();
+
+  const renderDesigner = () => {
+    // Check for Local Runtime mode first
+    if (currentEnvironment === 'localRuntime') {
+      return <LocalRuntimeDesigner />;
+    }
+
+    // Then check for local mock mode
+    if (isLocal) {
+      return <LocalDesigner />;
+    }
+
+    // Azure mode - needs resourcePath
+    if (resourcePath) {
+      return hostingPlan === 'consumption' ? <LogicAppsDesignerConsumption /> : <LogicAppsDesignerStandard />;
+    }
+
+    return null;
+  };
 
   return (
     <ReactQueryProvider persistEnabled={queryCachePersist}>
       <LoadWhenArmTokenIsLoaded>
         <div style={{ height: '100vh' }}>
           <SettingsBox />
-          {isLocal ? (
-            <LocalDesigner />
-          ) : resourcePath ? (
-            hostingPlan === 'consumption' ? (
-              <LogicAppsDesignerConsumption />
-            ) : (
-              <LogicAppsDesignerStandard />
-            )
-          ) : null}
+          {renderDesigner()}
         </div>
       </LoadWhenArmTokenIsLoaded>
     </ReactQueryProvider>

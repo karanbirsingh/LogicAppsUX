@@ -1,0 +1,73 @@
+.local-runtime-command-bar {
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid #e1e1e1;
+}
+
+.command-bar-container {
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  background-color: #f3f2f1;
+}
+
+.workflow-selector {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 16px;
+  border-right: 1px solid #e1e1e1;
+  margin-right: 8px;
+}
+
+.selector-label {
+  font-weight: 600;
+  font-size: 13px;
+  color: #323130;
+}
+
+.runtime-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+}
+
+.status-indicator {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.status-indicator.online {
+  background-color: #107c10;
+  box-shadow: 0 0 4px #107c10;
+}
+
+.status-indicator.offline {
+  background-color: #d13438;
+  box-shadow: 0 0 4px #d13438;
+}
+
+.status-indicator.checking {
+  background-color: #ffaa44;
+  animation: pulse 1s infinite;
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.status-text {
+  font-size: 12px;
+  color: #605e5c;
+}

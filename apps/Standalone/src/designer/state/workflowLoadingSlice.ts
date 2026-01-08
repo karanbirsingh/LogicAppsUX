@@ -9,6 +9,8 @@ import { readJsonFiles } from './helper';
 
 export type HostingPlanTypes = 'standard' | 'consumption' | 'hybrid';
 
+export type EnvironmentType = 'local' | 'azure' | 'localRuntime';
+
 export interface WorkflowLoadingState {
   resourcePath?: string;
   appId?: string;
@@ -42,6 +44,10 @@ export interface WorkflowLoadingState {
   showPerformanceDebug?: boolean;
   runFiles: any[];
   queryCachePersist?: boolean;
+  // Local runtime (StandardRuntimeHost) specific state
+  environment: EnvironmentType;
+  localRuntimeWorkflow?: string;
+  localRuntimePort: number;
 }
 
 const initialState: WorkflowLoadingState = {
@@ -72,6 +78,10 @@ const initialState: WorkflowLoadingState = {
   showPerformanceDebug: false,
   runFiles: [],
   queryCachePersist: false,
+  // Local runtime defaults
+  environment: 'local',
+  localRuntimeWorkflow: undefined,
+  localRuntimePort: 7075,
 };
 
 type WorkflowPayload = {
@@ -121,6 +131,51 @@ export const loadRun = createAsyncThunk('runLoadingState/loadRun', async (payloa
     return thunkAPI.rejectWithValue(null);
   }
 });
+
+// Async thunk for loading workflow from local StandardRuntimeHost
+// Uses the Vite middleware to read workflow.json from the filesystem
+export const loadWorkflowFromRuntime = createAsyncThunk(
+  'workflowLoadingState/loadWorkflowFromRuntime',
+  async (workflowName: string, thunkAPI) => {
+    try {
+      // Read the workflow definition directly from the filesystem via Vite middleware
+      const workflowResponse = await fetch(`/localWorkflows/${workflowName}/workflow.json`);
+      if (!workflowResponse.ok) {
+        throw new Error(`Failed to load workflow definition: ${workflowResponse.statusText}`);
+      }
+      const workflowFile = await workflowResponse.json();
+
+      // The workflow.json file has the structure: { definition: {...}, kind: "..." }
+      const definition = workflowFile.definition;
+      const kind = workflowFile.kind || 'Stateful';
+
+      // Try to load connections.json if it exists
+      let connectionReferences: ConnectionReferences = {};
+      try {
+        const connectionsResponse = await fetch('/localWorkflows/connections.json');
+        if (connectionsResponse.ok) {
+          const connectionsData = await connectionsResponse.json();
+          // Convert connections data to connection references format
+          // For now, just pass through - the designer will handle it
+          connectionReferences = connectionsData.managedApiConnections || {};
+        }
+      } catch {
+        // No connections file, that's fine
+      }
+
+      return {
+        workflowDefinition: definition as LogicAppsV2.WorkflowDefinition,
+        connectionReferences: connectionReferences,
+        parameters: workflowFile.definition?.parameters || {},
+        runFiles: [],
+        workflowKind: kind,
+      } as WorkflowPayload;
+    } catch (error) {
+      console.error('Failed to load workflow from runtime:', error);
+      return thunkAPI.rejectWithValue(null);
+    }
+  }
+);
 
 export const workflowLoadingSlice = createSlice({
   name: 'workflowLoader',
@@ -235,6 +290,35 @@ export const workflowLoadingSlice = createSlice({
     setEnableMultiVariable: (state, action: PayloadAction<boolean>) => {
       state.hostOptions.enableMultiVariable = action.payload;
     },
+    // Local runtime specific reducers
+    setEnvironment: (state, action: PayloadAction<EnvironmentType>) => {
+      state.environment = action.payload;
+      // Clear workflow details when switching environments
+      state.workflowDefinition = null;
+      state.runInstance = null;
+      state.connections = {};
+      state.localRuntimeWorkflow = undefined;
+      state.resourcePath = '';
+      state.appId = undefined;
+      state.workflowName = undefined;
+    },
+    setLocalRuntimeWorkflow: (state, action: PayloadAction<string | undefined>) => {
+      state.localRuntimeWorkflow = action.payload;
+    },
+    setLocalRuntimePort: (state, action: PayloadAction<number>) => {
+      state.localRuntimePort = action.payload;
+    },
+    setIsMonitoringView: (state, action: PayloadAction<boolean>) => {
+      state.isMonitoringView = action.payload;
+      if (action.payload) {
+        state.isReadOnly = true;
+      } else {
+        state.isReadOnly = false;
+      }
+    },
+    setRunInstance: (state, action: PayloadAction<LogicAppsV2.RunInstanceDefinition | null>) => {
+      state.runInstance = action.payload;
+    },
   },
   extraReducers: (builder) => {
     builder.addCase(loadWorkflow.fulfilled, (state, action: PayloadAction<WorkflowPayload | null>) => {
@@ -259,6 +343,21 @@ export const workflowLoadingSlice = createSlice({
     });
     builder.addCase(loadRun.rejected, (state) => {
       state.runInstance = null;
+    });
+    // Handle loadWorkflowFromRuntime
+    builder.addCase(loadWorkflowFromRuntime.fulfilled, (state, action: PayloadAction<WorkflowPayload | null>) => {
+      if (!action.payload) {
+        return;
+      }
+      state.workflowDefinition = action.payload?.workflowDefinition;
+      state.connections = action.payload?.connectionReferences ?? {};
+      state.parameters = action.payload?.parameters ?? {};
+      state.runFiles = action.payload?.runFiles ?? [];
+      state.workflowKind = action.payload?.workflowKind ?? 'stateful';
+    });
+    builder.addCase(loadWorkflowFromRuntime.rejected, (state) => {
+      state.workflowDefinition = null;
+      state.parameters = {};
     });
   },
 });
@@ -288,6 +387,12 @@ export const {
   setStringOverrides,
   setQueryCachePersist,
   setEnableMultiVariable,
+  // Local runtime exports
+  setEnvironment,
+  setLocalRuntimeWorkflow,
+  setLocalRuntimePort,
+  setIsMonitoringView,
+  setRunInstance,
 } = workflowLoadingSlice.actions;
 
 export default workflowLoadingSlice.reducer;

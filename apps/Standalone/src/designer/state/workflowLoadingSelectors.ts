@@ -88,3 +88,20 @@ export const useQueryCachePersist = () => {
 export const useIsMultiVariableEnabled = () => {
   return useSelector((state: RootState) => state.workflowLoader.hostOptions.enableMultiVariable);
 };
+
+// Local runtime selectors
+export const useEnvironment = () => {
+  return useSelector((state: RootState) => state.workflowLoader.environment);
+};
+
+export const useLocalRuntimeWorkflow = () => {
+  return useSelector((state: RootState) => state.workflowLoader.localRuntimeWorkflow);
+};
+
+export const useLocalRuntimePort = () => {
+  return useSelector((state: RootState) => state.workflowLoader.localRuntimePort);
+};
+
+export const useIsLocalRuntime = () => {
+  return useSelector((state: RootState) => state.workflowLoader.environment === 'localRuntime');
+};
